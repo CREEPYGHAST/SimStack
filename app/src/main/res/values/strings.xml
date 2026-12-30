@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">双卡信号堆叠</string>
+    <string name="module_description">HyperOS 4 • 状态栏双卡信号上下堆叠，控制中心可同时显示两张卡的网络类型。</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#006D60</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F4F6F7</item>
+    </style>
+    <string name="wordmark">SIMSTACK     /     HYPEROS 4</string>
+    <string name="title">双卡信号堆叠</string>
+    <string name="connecting">正在连接 LSPosed…</string>
+    <string name="bar_title">状态栏</string>
+    <string name="bar_desc">上排显示默认数据卡，下排显示另一张卡。锁屏同步使用此样式。</string>
+    <string name="panel_title">控制中心</string>
+    <string name="panel_desc">下拉展开时，在信号左侧分两行显示两张卡的网络类型。</string>
+    <string name="footnote">图示为预览。单卡、飞行模式或卫星通信时使用系统图标。请关闭其他模块的同类功能。</string>
+    <string name="offline">未连接 LSPosed  ·  仅预览</string>
+    <string name="activation">请在支持 API 102 的 LSPosed 中启用本模块，勾选「系统界面」，重启手机后重新打开本页。两个开关默认开启。</string>
+    <string name="scoped">已连接 LSPosed  ·  已选系统界面</string>
+    <string name="unscoped">已连接 LSPosed  ·  尚未选择系统界面</string>
+    <string name="initial">首次启用后请重启手机。之后可在这里切换样式。若系统已支持状态栏堆叠，请使用系统设置。</string>
+    <string name="add_scope">请在 LSPosed 的作用域中勾选「系统界面」（com.android.systemui），然后重启手机。</string>
+    <string name="sync_error">无法同步模块设置</string>
+    <string name="sync_help">请确认框架支持 API 102 和远程偏好设置，再关闭并重新打开应用。</string>
+</resources>
