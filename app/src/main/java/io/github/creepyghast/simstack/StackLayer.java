@@ -3,6 +3,7 @@ package io.github.creepyghast.simstack;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Matrix;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
@@ -11,6 +12,7 @@ final class StackLayer extends Drawable {
     private final StackModule owner;
     private final StackGlyph glyph = new StackGlyph();
     private final StackGlyph measuring = new StackGlyph();
+    private final Matrix transform = new Matrix();
     private float x, y;
     private int side, width, first, second, lit, dim;
     private String upper = "", lower = "";
@@ -22,15 +24,16 @@ final class StackLayer extends Drawable {
         return measuring.measure(side, first, second, panel);
     }
 
-    void update(int parentW, int parentH, float x, float y, int width, int side, int first,
+    void update(int parentW, int parentH, Matrix toHost, float x, float y, int width, int side, int first,
                 int second, String upper, String lower, int color, boolean rtl, boolean panel, float alpha) {
         int opacity = Math.round(Color.alpha(color) * Math.max(0f, Math.min(1f, alpha)));
         int lit = (color & 0x00ffffff) | (opacity << 24);
         if (getBounds().width() == parentW && getBounds().height() == parentH
-                && x == this.x && y == this.y && width == this.width && side == this.side
+                && transform.equals(toHost) && x == this.x && y == this.y && width == this.width && side == this.side
                 && first == this.first && second == this.second && rtl == this.rtl && panel == this.panel
                 && lit == this.lit && upper.equals(this.upper) && lower.equals(this.lower)) return;
         setBounds(0, 0, parentW, parentH);
+        transform.set(toHost);
         this.x = x;
         this.y = y;
         this.width = width;
@@ -48,10 +51,14 @@ final class StackLayer extends Drawable {
     }
 
     @Override public void draw(Canvas canvas) {
+        int save = canvas.save();
         try {
+            canvas.concat(transform);
             glyph.draw(canvas, x, y, width, first, second, lit, dim, rtl);
         } catch (Throwable error) {
             owner.stop(error);
+        } finally {
+            canvas.restoreToCount(save);
         }
     }
 

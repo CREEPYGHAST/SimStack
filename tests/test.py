@@ -51,8 +51,24 @@ stubs = {
 "android.graphics.Color": "public class Color {public static int alpha(int c){return c>>>24;}}",
 "android.graphics.PixelFormat": "public class PixelFormat {public static final int TRANSLUCENT=-3;}",
 "android.graphics.ColorFilter": "public class ColorFilter {}",
+"android.graphics.Matrix": """import java.awt.geom.AffineTransform;
+public class Matrix {
+ final AffineTransform value = new AffineTransform();
+ public void reset(){value.setToIdentity();}
+ public void set(Matrix m){value.setTransform(m.value);}
+ public boolean isIdentity(){return value.isIdentity();}
+ public boolean equals(Object obj){return obj instanceof Matrix other && value.equals(other.value);}
+ public void postConcat(Matrix m){value.preConcatenate(m.value);}
+ public void postTranslate(float dx,float dy){value.preConcatenate(AffineTransform.getTranslateInstance(dx,dy));}
+ public void setScale(float sx,float sy){value.setToScale(sx,sy);}
+}""",
 "android.graphics.Canvas": """public class Canvas {
  public java.awt.Graphics2D g;
+ public Matrix transform = new Matrix();
+ private final java.util.List<Matrix> saved=new java.util.ArrayList<>();
+ public int save(){Matrix m=new Matrix();m.set(transform);saved.add(m);return saved.size();}
+ public void concat(Matrix m){transform.value.concatenate(m.value);}
+ public void restoreToCount(int n){while(saved.size()>=n)transform=saved.remove(saved.size()-1);}
  public java.util.List<Integer> bars=new java.util.ArrayList<>();
  public java.util.List<String> strings=new java.util.ArrayList<>();
  public java.util.List<float[]> layout=new java.util.ArrayList<>();
@@ -60,13 +76,14 @@ stubs = {
  public int lines;
  public void drawRoundRect(float x,float y,float r,float b,float a,float h,Paint p){
     bars.add(p.color);
-    rects.add(new float[]{x,y,r,b});
+    float[] points={x,y,r,b};transform.value.transform(points,0,points,0,2);rects.add(points);
     if(g!=null){g.setColor(new java.awt.Color(p.color,true));g.fill(new java.awt.geom.RoundRectangle2D.Float(x,y,r-x,b-y,2*a,2*h));}
  }
  public void drawText(String s,float x,float y,Paint p){
     strings.add(s);
     Rect r=new Rect();p.getTextBounds(s,0,s.length(),r);
-    layout.add(new float[]{x,y+r.t,x+p.measureText(s),y+r.b,p.size,p.face.weight});
+    float[] points={x,y+r.t,x+p.measureText(s),y+r.b,p.size,p.face.weight};
+    transform.value.transform(points,0,points,0,2);layout.add(points);
     if(g!=null){g.setFont(p.font());g.setColor(new java.awt.Color(p.color,true));g.drawString(s,x,y);}
  }
  public void drawLine(float x,float y,float r,float b,Paint p){
@@ -104,13 +121,18 @@ public class View {
  public ViewGroup parent; public OnAttachStateChangeListener attachment;
  public final ViewGroup.LayoutParams lp=new ViewGroup.LayoutParams();
  public final ViewTreeObserver observer=new ViewTreeObserver();
- public int requests;
+ public int requests, left, top, scrollX, scrollY, direction;
+ public float alpha=1f;
+ public final Matrix matrix=new Matrix();
  public void requestLayout(){requests++;}
- public ViewGroup getParent(){return parent;}
- public int getLayoutDirection(){return 0;}public int getVisibility(){return vis;}
+ public Object getParent(){return parent;}
+ public int getLayoutDirection(){return direction;}public int getVisibility(){return vis;}
  public boolean isShown(){return vis==0;}
  public int getWidth(){return width;}public int getHeight(){return height;}
- public float getX(){return 0;}public float getY(){return 0;}public float getAlpha(){return 1;}
+ public int getLeft(){return left;}public int getTop(){return top;}
+ public int getScrollX(){return scrollX;}public int getScrollY(){return scrollY;}
+ public Matrix getMatrix(){return matrix;}
+ public float getX(){return left;}public float getY(){return top;}public float getAlpha(){return alpha;}
  public Object getTag(){return tag;}
  public boolean getClipBounds(Rect out){if(clip==null)return false;out.copy(clip);return true;}
  public void setClipBounds(Rect r){clip=null;if(r!=null){clip=new Rect();clip.copy(r);}}

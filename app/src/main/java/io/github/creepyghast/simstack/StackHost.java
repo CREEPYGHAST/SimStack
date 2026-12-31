@@ -1,5 +1,6 @@
 package io.github.creepyghast.simstack;
 
+import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,16 +16,16 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
     private final StackModule owner;
     private final UiBindings ui;
     private final StackLayer layer;
+    private final Matrix toHost = new Matrix();
     private final Cover upperCover = new Cover(), lowerCover = new Cover(), typeCover = new Cover();
     private ViewTreeObserver observer;
     private Slot a, b, measuredTop, top, bottom;
-    private ViewGroup overlayParent;
     private ViewGroup.LayoutParams narrow, wide;
     private int savedNarrow, savedWide;
     private int mode, measuredWidth, desiredWidth, size;
     private int topLevel, bottomLevel;
     private String upperText = "", lowerText = "";
-    private boolean needsMeasure;
+    private boolean needsMeasure, painted;
 
     StackHost(ViewGroup host, StackModule owner, UiBindings ui) {
         this.host = host;
@@ -62,7 +63,7 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
         }
         size = host.getResources().getDimensionPixelSize(ui.height);
         evaluate();
-        if (top != measuredTop || top == null) unpaint();
+        if (top == null) unpaint();
         measuredTop = top;
         measuredWidth = desiredWidth;
         if (top == null) return;
@@ -74,7 +75,9 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
             throw new IllegalStateException("Missing independent mobile LayoutParams");
         savedNarrow = secondary.width;
         narrow = secondary;
-        secondary.width = 0;
+        // HyperOS caches blur radius changes even when a zero-width icon skips
+        // the actual blur reset. Leave one physical pixel, fully clipped below.
+        secondary.width = 1;
         if (mode == CONTROL) {
             savedWide = primary.width;
             wide = primary;
@@ -119,7 +122,9 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
             // Only ask for another layout if the geometry actually changed.
             evaluate();
             if (top != measuredTop || desiredWidth != measuredWidth) {
-                unpaint();
+                // During a valid handover, keep the last composed frame until the
+                // new primary has been measured. Never expose the collapsed SIM.
+                if (top == null) unpaint();
                 if (!needsMeasure) {
                     needsMeasure = true;
                     host.requestLayout();
@@ -131,28 +136,45 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
                 return true;
             }
             boolean cc = mode == CONTROL;
-            ViewGroup parent = cc ? top.root : top.box;
+            ViewGroup anchor = cc ? top.root : top.box;
             View hidden = cc ? top.groupView : top.bars;
             int side = cc ? size : Math.min(top.bars.getWidth(), top.bars.getHeight());
             int w = cc ? desiredWidth : layer.measure(side, upperText, lowerText, false);
-            if (side <= 0 || parent.getWidth() <= 0 || parent.getHeight() <= 0) {
+            if (side <= 0 || host.getWidth() <= 0 || host.getHeight() <= 0
+                    || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
                 unpaint();
                 return true;
             }
             boolean rtl = host.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            float x = cc ? (parent.getWidth() - w) * .5f : top.bars.getX() - (rtl ? 0 : w - side);
-            float y = cc ? (parent.getHeight() - side) * .5f : top.bars.getY();
+            float x = cc ? (anchor.getWidth() - w) * .5f : top.bars.getX() - (rtl ? 0 : w - side);
+            float y = cc ? (anchor.getHeight() - side) * .5f : top.bars.getY();
             int lit = top.label.getCurrentTextColor();
             if (top.bars.getImageTintList() != null) lit = top.bars.getImageTintList().getDefaultColor();
-            if (parent != overlayParent) {
-                unpaint();
-                overlayParent = parent;
-                parent.getOverlay().add(layer);
+
+            // Both the SIM root and its inner signal box can receive MiSelfBlur.
+            // Draw above both, following only their geometry and opacity. Walk
+            // the short local chain so ancestor/window transforms aren't applied twice.
+            toHost.reset();
+            float alpha = hidden.getAlpha();
+            for (View child = anchor; child != host; ) {
+                if (!(child.getParent() instanceof ViewGroup parent)
+                        || child.getVisibility() != View.VISIBLE) {
+                    unpaint();
+                    return true;
+                }
+                alpha *= child.getAlpha();
+                Matrix local = child.getMatrix();
+                if (!local.isIdentity()) toHost.postConcat(local);
+                toHost.postTranslate(child.getLeft() - parent.getScrollX(),
+                        child.getTop() - parent.getScrollY());
+                child = parent;
             }
-            layer.update(parent.getWidth(), parent.getHeight(), x, y, w, side,
-                    topLevel, bottomLevel, upperText, lowerText, lit,
-                    rtl, cc,
-                    cc ? top.groupView.getAlpha() : top.bars.getAlpha());
+            layer.update(host.getWidth(), host.getHeight(), toHost, x, y, w, side,
+                    topLevel, bottomLevel, upperText, lowerText, lit, rtl, cc, alpha);
+            if (!painted) {
+                host.getOverlay().add(layer);
+                painted = true;
+            }
             upperCover.cover(hidden);
             if (!cc && !upperText.isEmpty()) typeCover.cover(top.typeIcon);
             else typeCover.restore();
@@ -167,9 +189,9 @@ final class StackHost implements View.OnAttachStateChangeListener, ViewTreeObser
         upperCover.restore();
         lowerCover.restore();
         typeCover.restore();
-        if (overlayParent != null) {
-            overlayParent.getOverlay().remove(layer);
-            overlayParent = null;
+        if (painted) {
+            host.getOverlay().remove(layer);
+            painted = false;
         }
     }
 
